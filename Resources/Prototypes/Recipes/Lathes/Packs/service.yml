@@ -56,7 +56,8 @@
   recipes:
   - SynthesizerInstrument
   - PushHorn
-  - ADTJukeBoxPlayerVintage #AshFall-Tweak
+  - ADTJukeBoxPlayerVintage
+  - ADTMusicDiskStandard
 
 - type: latheRecipePack
   id: ServiceBoards

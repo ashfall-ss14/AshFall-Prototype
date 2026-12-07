@@ -38,9 +38,8 @@ public sealed partial class JukeboxComponent : Component
     [ViewVariables]
     public float SelectAccumulator;
 
-    /// ADT-Tweak start
     [DataField, AutoNetworkedField]
-    public float Volume = 50f;
+    public float Volume = 100f;
 
     [DataField]
     public float MinVolume = -30f;
@@ -55,21 +54,7 @@ public sealed partial class JukeboxComponent : Component
     public float MaxSlider = 100f;
 
     [DataField, AutoNetworkedField]
-    public bool LoopEnabled = false;
-
-    [DataField]
-    public TimeSpan? PlaybackStartTime;
-
-    [DataField]
-    public float CurrentPlaybackOffset = 0f;
-
-    [DataField, AutoNetworkedField]
-    public JukeboxVolumeLevel CurrentVolumeLevel = JukeboxVolumeLevel.Level3;
-
-    [DataField]
-    public double TrackLengthCache;
-
-    /// ADT-Tweak end
+    public bool LoopEnabled;
 }
 
 [Serializable, NetSerializable]
@@ -93,13 +78,11 @@ public sealed class JukeboxSetTimeMessage(float songTime) : BoundUserInterfaceMe
     public float SongTime { get; } = songTime;
 }
 
-/// ADT-Tweak start
 [Serializable, NetSerializable]
 public sealed class JukeboxSetVolumeMessage(float volume) : BoundUserInterfaceMessage
 {
     public float Volume { get; } = volume;
 }
-
 
 [Serializable, NetSerializable]
 public sealed class JukeboxToggleLoopMessage : BoundUserInterfaceMessage;
@@ -116,14 +99,13 @@ public enum JukeboxVolumeLevel : byte
     Level3 = 3,
     Level4 = 4
 }
-/// ADT-Tweak end
 
 [Serializable, NetSerializable]
 public enum JukeboxVisuals : byte
 {
     VisualState,
-    HasDisk, //ADT-Tweak
-    VolumeLevel //ADT-Tweak
+    HasDisk,
+    VolumeLevel,
 }
 
 [Serializable, NetSerializable]

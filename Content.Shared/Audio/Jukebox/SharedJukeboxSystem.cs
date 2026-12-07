@@ -1,193 +1,73 @@
 using System.Linq;
-using Robust.Shared.Audio.Systems;
 using Content.Shared.ADT.Audio.Jukebox;
-using Content.Shared.Interaction;
 using Content.Shared.Containers.ItemSlots;
-using Robust.Shared.Prototypes;
+using Robust.Shared.Audio.Systems;
 using Robust.Shared.Containers;
-using Robust.Shared.Random;
+using Robust.Shared.Prototypes;
 
 namespace Content.Shared.Audio.Jukebox;
 
-public abstract class SharedJukeboxSystem : EntitySystem
+public abstract partial class SharedJukeboxSystem : EntitySystem
 {
-    /// ADT-Tweak start
-    [Dependency] private readonly IPrototypeManager _protoManager = default!;
-    [Dependency] private readonly ItemSlotsSystem _itemSlots = default!;
-    [Dependency] protected readonly SharedAudioSystem Audio = default!;
-    [Dependency] private readonly IRobustRandom _random = default!;
-    [Dependency] private readonly SharedAppearanceSystem _appearance = default!;
+    [Dependency] protected SharedAudioSystem Audio = default!;
+
+    [Dependency] protected ItemSlotsSystem ItemSlots = default!;
 
     public const string DiskSlotId = "music_disk";
+
     public override void Initialize()
     {
         base.Initialize();
-        SubscribeLocalEvent<JukeboxComponent, EntInsertedIntoContainerMessage>(OnContainerInserted);
-        SubscribeLocalEvent<JukeboxComponent, EntRemovedFromContainerMessage>(OnContainerRemoved);
-        SubscribeLocalEvent<JukeboxDiskComponent, MapInitEvent>(OnComponentInit);
+        SubscribeLocalEvent<JukeboxComponent, EntInsertedIntoContainerMessage>(OnDiskInserted);
+        SubscribeLocalEvent<JukeboxComponent, EntRemovedFromContainerMessage>(OnDiskRemoved);
     }
 
-    public static float MapToRange(float value, float leftMin, float leftMax, float rightMin, float rightMax) /// ADT-Tweak
+    private void OnDiskInserted(Entity<JukeboxComponent> ent, ref EntInsertedIntoContainerMessage args)
     {
-        return rightMin + (value - leftMin) * (rightMax - rightMin) / (leftMax - leftMin);
-    }
-    private void OnComponentInit(EntityUid uid, JukeboxDiskComponent component, MapInitEvent args)
-    {
-        InitializeRandomTracks(uid, component);
+        if (args.Container.ID == DiskSlotId)
+            OnDiskChanged(ent);
     }
 
-    private void OnContainerInserted(Entity<JukeboxComponent> ent, ref EntInsertedIntoContainerMessage args)
+    private void OnDiskRemoved(Entity<JukeboxComponent> ent, ref EntRemovedFromContainerMessage args)
     {
-        if (args.Container.ID != DiskSlotId)
-            return;
-
-        OnItemSlot(ent);
+        if (args.Container.ID == DiskSlotId)
+            OnDiskChanged(ent);
     }
 
-    private void OnContainerRemoved(Entity<JukeboxComponent> ent, ref EntRemovedFromContainerMessage args)
+    protected virtual void OnDiskChanged(Entity<JukeboxComponent> ent) { }
+
+    public bool RequiresDisk(EntityUid uid)
+        => TryComp<ItemSlotsComponent>(uid, out var slots) && ItemSlots.TryGetSlot((uid, slots), DiskSlotId, out _);
+
+    public EntityUid? GetInsertedDisk(EntityUid uid) => ItemSlots.GetItemOrNull(uid, DiskSlotId);
+
+    public IEnumerable<JukeboxPrototype> GetAvailableSongs(EntityUid uid)
     {
-        if (args.Container.ID != DiskSlotId)
-            return;
+        if (!RequiresDisk(uid))
+            return ProtoMan.EnumeratePrototypes<JukeboxPrototype>().OrderBy(song => song.Name, StringComparer.Ordinal);
 
-        OnItemSlot(ent);
-    }
+        if (!TryComp<JukeboxDiskComponent>(GetInsertedDisk(uid), out var disk) ||
+            !ProtoMan.TryIndex(disk.TracksCollection, out var collection))
+            return [];
 
-    private void OnItemSlot(Entity<JukeboxComponent> ent)
-    {
-        ent.Comp.SelectedSongId = null;
-        UpdateAppearance(ent);
-        UpdateMusicList(ent);
-        StopJukebox(ent);
-        Dirty(ent);
-
-    }
-
-    public EntityUid? GetInsertedDisk(Entity<JukeboxComponent> ent)
-    {
-        if (!TryComp<ItemSlotsComponent>(ent, out var itemSlots))
-            return null;
-
-        return _itemSlots.GetItemOrNull(ent.Owner, DiskSlotId);
-    }
-
-    public JukeboxListPrototype? GetDiskCollection(Entity<JukeboxComponent> ent)
-    {
-        var diskEntity = GetInsertedDisk(ent);
-        if (diskEntity == null)
-            return null;
-
-        if (!TryComp<JukeboxDiskComponent>(diskEntity, out var diskComp))
-            return null;
-
-        if (string.IsNullOrEmpty(diskComp.TracksCollection))
-            return null;
-
-        _protoManager.Resolve(diskComp.TracksCollection, out JukeboxListPrototype? collection);
-        return collection;
-    }
-
-    public List<ProtoId<JukeboxPrototype>> GetAvailableSongs(Entity<JukeboxComponent> ent)
-    {
-        var availableSongs = new List<ProtoId<JukeboxPrototype>>();
-
-        var diskEntity = GetInsertedDisk(ent);
-        if (diskEntity == null)
-            return availableSongs;
-
-        if (!TryComp<JukeboxDiskComponent>(diskEntity, out var diskComp))
-            return availableSongs;
-
-        if (!string.IsNullOrEmpty(diskComp.TracksCollection))
+        var songs = new List<JukeboxPrototype>(collection.Jukeboxes.Count);
+        foreach (var track in collection.Jukeboxes)
         {
-            _protoManager.Resolve(diskComp.TracksCollection, out JukeboxListPrototype? collection);
-            if (collection != null)
-                availableSongs.AddRange(collection.Jukeboxes);
+            if (ProtoMan.TryIndex(track, out var song))
+                songs.Add(song);
         }
 
-        if (diskComp.Tracks != null)
-            availableSongs.AddRange(diskComp.Tracks);
-
-        return availableSongs;
+        return songs;
     }
 
-    public bool IsSongAvailable(Entity<JukeboxComponent> ent, ProtoId<JukeboxPrototype> songId)
+    protected bool IsSongAvailable(EntityUid uid, ProtoId<JukeboxPrototype> id)
+        => GetAvailableSongs(uid).Any(song => song.ID == id.Id);
+
+    protected static float ToAudioVolume(JukeboxComponent comp)
     {
-        var availableSongs = GetAvailableSongs(ent);
-        return availableSongs.Contains(songId);
+        var fraction = (comp.Volume - comp.MinSlider) / (comp.MaxSlider - comp.MinSlider);
+        return comp.MinVolume + Math.Clamp(fraction, 0f, 1f) * (comp.MaxVolume - comp.MinVolume);
     }
-
-    protected void UpdateAppearance(Entity<JukeboxComponent> ent)
-    {
-        var hasDisk = TryGetTapeDisk(ent, out _);
-        _appearance.SetData(ent.Owner, JukeboxVisuals.HasDisk, hasDisk);
-        _appearance.SetData(ent.Owner, JukeboxVisuals.HasDisk, hasDisk);
-    }
-
-    public void InitializeRandomTracks(EntityUid uid, JukeboxDiskComponent component)
-    {
-        if (!component.UseRandom)
-            return;
-
-        if (component.Tracks != null && component.Tracks.Count > 0)
-            return;
-
-        var allJukeboxes = _protoManager.EnumeratePrototypes<JukeboxPrototype>().ToList();
-
-        if (allJukeboxes.Count == 0)
-            return;
-
-        var min = Math.Max(0, component.RandomTracksMin);
-        var max = Math.Max(min, component.RandomTracksMax);
-        int tracksCount = _random.Next(min, max + 1);
-
-        tracksCount = Math.Min(tracksCount, allJukeboxes.Count);
-
-        _random.Shuffle(allJukeboxes);
-
-        var selectedTracks = allJukeboxes.Take(tracksCount)
-                                        .Select(x => new ProtoId<JukeboxPrototype>(x.ID))
-                                        .ToList();
-
-        component.Tracks = selectedTracks;
-        Dirty(uid, component);
-    }
-
-    public static JukeboxVolumeLevel GetVolumeLevel(float volume, float minSlider, float maxSlider)
-    {
-        var normalized = (volume - minSlider) / (maxSlider - minSlider);
-        normalized = Math.Clamp(normalized, 0f, 1f);
-
-        if (normalized < 0.2f)
-            return JukeboxVolumeLevel.Level0;
-        if (normalized < 0.4f)
-            return JukeboxVolumeLevel.Level1;
-        if (normalized < 0.6f)
-            return JukeboxVolumeLevel.Level2;
-        if (normalized < 0.8f)
-            return JukeboxVolumeLevel.Level3;
-        return JukeboxVolumeLevel.Level4;
-    }
-    protected bool TryGetTapeDisk(EntityUid ent, out Entity<JukeboxDiskComponent> tape)
-    {
-        if (_itemSlots.GetItemOrNull(ent, DiskSlotId) is not {} disk)
-        {
-            tape = default!;
-            return false;
-        }
-
-        if (!TryComp<JukeboxDiskComponent>(disk, out var comp))
-        {
-            tape = default!;
-            return false;
-        }
-
-        tape = new(disk, comp);
-        return true;
-    }
-
-    protected virtual void StopJukebox(Entity<JukeboxComponent> ent) { }
-    protected virtual void UpdateMusicList(Entity<JukeboxComponent> ent) { }
-    /// ADT-Tweak end
 
     /// <summary>
     /// Returns whether or not the given jukebox is currently playing a song.

@@ -3,27 +3,25 @@ using Robust.Client.Audio;
 using Robust.Client.UserInterface;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Prototypes;
-using Robust.Shared.Containers;
-using Robust.Shared.GameObjects;
-using Content.Shared.ADT.Audio.Jukebox;
 
 namespace Content.Client.Audio.Jukebox;
 
-public sealed class JukeboxBoundUserInterface : BoundUserInterface
+public sealed partial class JukeboxBoundUserInterface : BoundUserInterface
 {
-    [Dependency] private readonly IPrototypeManager _protoManager = default!;
+    [Dependency] private IPrototypeManager _protoManager = default!;
 
     [ViewVariables]
     private JukeboxMenu? _menu;
 
     public JukeboxBoundUserInterface(EntityUid owner, Enum uiKey) : base(owner, uiKey)
     {
-        //IoCManager.InjectDependencies(this); ADT-Tweak
+        IoCManager.InjectDependencies(this);
     }
 
     protected override void Open()
     {
         base.Open();
+
         _menu = this.CreateWindow<JukeboxMenu>();
 
         _menu.OnPlayPressed += args =>
@@ -43,20 +41,12 @@ public sealed class JukeboxBoundUserInterface : BoundUserInterface
             SendMessage(new JukeboxStopMessage());
         };
 
-        // ADT-Tweak start
-        _menu.OnLoopToggled += () =>
-        {
-            SendMessage(new JukeboxToggleLoopMessage());
-        };
-        _menu.OnEjectPressed += () =>
-        {
-            SendMessage(new JukeboxEjectMessage());
-        };
-        // ADT-Tweak end
-
+        _menu.OnLoopToggled += () => SendMessage(new JukeboxToggleLoopMessage());
+        _menu.OnEjectPressed += () => SendMessage(new JukeboxEjectMessage());
+        _menu.SetVolume += volume => SendMessage(new JukeboxSetVolumeMessage(volume));
         _menu.OnSongSelected += SelectSong;
+
         _menu.SetTime += SetTime;
-        _menu.SetVolume += SetVolume; // ADT-Tweak
         PopulateMusic();
         Reload();
     }
@@ -70,43 +60,27 @@ public sealed class JukeboxBoundUserInterface : BoundUserInterface
             return;
 
         _menu.SetAudioStream(jukebox.AudioStream);
-        _menu.SetVolumeSlider(jukebox.Volume); // ADT-Tweak
-        _menu.SetLoopButton(jukebox.LoopEnabled); // ADT-Tweak
-        if (_protoManager.Resolve(jukebox.SelectedSongId, out var songProto))
+        _menu.SetVolumeSlider(jukebox.MinSlider, jukebox.MaxSlider, jukebox.Volume);
+        _menu.SetLoopButton(jukebox.LoopEnabled);
+        var system = EntMan.System<JukeboxSystem>();
+        var disk = system.GetInsertedDisk(Owner);
+        var name = EntMan.TryGetComponent<MetaDataComponent>(disk, out var metadata) ? metadata.EntityName : null;
+        _menu.SetDisk(system.RequiresDisk(Owner), name);
+
+        if (jukebox.SelectedSongId is {} selected && _protoManager.TryIndex(selected, out var songProto))
         {
             var length = EntMan.System<AudioSystem>().GetAudioLength(songProto.Path.Path.ToString());
-            _menu.SetSelectedSong(songProto.Name, (float)length.TotalSeconds); // ADT-Tweak
+            _menu.SetSelectedSong(songProto.Name, (float) length.TotalSeconds);
         }
         else
         {
             _menu.SetSelectedSong(string.Empty, 0f);
         }
-
-        // ADT-Tweak start: Update disk name and eject button state
-        UpdateDiskInfo();
-        // ADT-Tweak end
     }
 
     public void PopulateMusic()
     {
-        //ADT-Tweak-Start
-        if (_menu == null)
-            return;
-
-        var jukeboxEntity = (Owner, EntMan.GetComponent<JukeboxComponent>(Owner));
-        var availableSongs = new List<JukeboxPrototype>();
-
-        foreach (var songId in EntMan.System<SharedJukeboxSystem>().GetAvailableSongs(jukeboxEntity))
-        {
-            if (_protoManager.Resolve(songId, out JukeboxPrototype? songProto))
-            {
-                availableSongs.Add(songProto);
-            }
-        }
-
-        _menu.Populate(availableSongs);
-        //_menu?.Populate(_protoManager.EnumeratePrototypes<JukeboxPrototype>());
-        //ADT-Tweak-End
+        _menu?.Populate(EntMan.System<JukeboxSystem>().GetAvailableSongs(Owner));
     }
 
     public void SelectSong(ProtoId<JukeboxPrototype> songid)
@@ -132,48 +106,4 @@ public sealed class JukeboxBoundUserInterface : BoundUserInterface
 
         SendMessage(new JukeboxSetTimeMessage(sentTime));
     }
-
-    /// ADT-Tweak start
-    /// First applies the volume locally for prediction (if components are available),
-    /// then sends a message to the server for synchronization.
-    /// Uses MapToRange to convert the slider value to the actual audio component volume range.
-    /// </summary>
-    /// <param name="volume">Volume value from the UI slider (typically from 0 to 1).</param>
-
-    public void SetVolume(float volume)
-    {
-        var sentVolume = volume;
-
-        // Prediction
-        if (EntMan.TryGetComponent(Owner, out JukeboxComponent? jukebox) &&
-            EntMan.TryGetComponent(jukebox.AudioStream, out AudioComponent? audioComp))
-        {
-            audioComp.Volume = SharedJukeboxSystem.MapToRange(volume, jukebox.MinSlider, jukebox.MaxSlider, jukebox.MinVolume, jukebox.MaxVolume);
-        }
-
-        SendMessage(new JukeboxSetVolumeMessage(sentVolume));
-    }
-
-    public void UpdateDiskInfo()
-    {
-        if (_menu == null || !EntMan.TryGetComponent(Owner, out JukeboxComponent? jukebox))
-            return;
-
-        var diskEntity = EntMan.System<SharedJukeboxSystem>().GetInsertedDisk((Owner, jukebox));
-
-        if (diskEntity.HasValue && EntMan.TryGetComponent(diskEntity.Value, out MetaDataComponent? metaData))
-        {
-            _menu.SetDiskName(metaData.EntityName);
-            _menu.SetEjectButtonEnabled(true);
-        }
-        else
-        {
-            _menu.SetDiskName(null);
-            _menu.SetEjectButtonEnabled(false);
-        }
-
-        // Update available songs based on the inserted disk
-        PopulateMusic();
-    }
-    /// ADT-Tweak end
 }

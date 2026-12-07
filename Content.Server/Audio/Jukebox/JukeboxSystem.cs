@@ -1,24 +1,21 @@
 using Content.Server.Power.Components;
 using Content.Server.Power.EntitySystems;
 using Content.Shared.Audio.Jukebox;
-using Content.Shared.Containers.ItemSlots;
 using Content.Shared.Power;
 using Robust.Server.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Player;
+using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
-using JukeboxComponent = Content.Shared.Audio.Jukebox.JukeboxComponent;
 
 namespace Content.Server.Audio.Jukebox;
 
-public sealed class JukeboxSystem : SharedJukeboxSystem
+public sealed partial class JukeboxSystem : SharedJukeboxSystem
 {
-    [Dependency] private readonly IPrototypeManager _protoManager = default!;
-    [Dependency] private readonly AppearanceSystem _appearanceSystem = default!;
-    [Dependency] private readonly IGameTiming _gameTiming = default!; // ADT-Tweak
-    [Dependency] private readonly ItemSlotsSystem _itemSlots = default!; // ADT-Tweak
+    [Dependency] private AppearanceSystem _appearanceSystem = default!;
+    [Dependency] private IGameTiming _timing = default!;
 
     public override void Initialize()
     {
@@ -28,9 +25,9 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         SubscribeLocalEvent<JukeboxComponent, JukeboxPauseMessage>(OnJukeboxPause);
         SubscribeLocalEvent<JukeboxComponent, JukeboxStopMessage>(OnJukeboxStop);
         SubscribeLocalEvent<JukeboxComponent, JukeboxSetTimeMessage>(OnJukeboxSetTime);
-        SubscribeLocalEvent<JukeboxComponent, JukeboxSetVolumeMessage>(OnJukeboxSetVolume); // ADT-Tweak
-        SubscribeLocalEvent<JukeboxComponent, JukeboxToggleLoopMessage>(OnJukeboxToggleLoop); // ADT-Tweak
-        SubscribeLocalEvent<JukeboxComponent, JukeboxEjectMessage>(OnJukeboxEject); // ADT-Tweak
+        SubscribeLocalEvent<JukeboxComponent, JukeboxSetVolumeMessage>(OnJukeboxSetVolume);
+        SubscribeLocalEvent<JukeboxComponent, JukeboxToggleLoopMessage>(OnJukeboxToggleLoop);
+        SubscribeLocalEvent<JukeboxComponent, JukeboxEjectMessage>(OnJukeboxEject);
         SubscribeLocalEvent<JukeboxComponent, ComponentInit>(OnComponentInit);
         SubscribeLocalEvent<JukeboxComponent, ComponentShutdown>(OnComponentShutdown);
 
@@ -47,168 +44,83 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
 
     private void OnJukeboxPlay(Entity<JukeboxComponent> ent, ref JukeboxPlayingMessage args)
     {
-        if (Exists(ent.Comp.AudioStream))
-        {
-            Audio.SetState(ent.Comp.AudioStream, AudioState.Playing);
-            // ADT-Tweak start
-            if (ent.Comp.PlaybackStartTime == null && ent.Comp.CurrentPlaybackOffset > 0)
-            {
-                Audio.SetPlaybackPosition(ent.Comp.AudioStream, ent.Comp.CurrentPlaybackOffset);
-            }
-            ent.Comp.PlaybackStartTime = _gameTiming.CurTime;
-            Dirty(ent);
-            // ADT-Tweak end
-        }
-        else
-        {
-            ent.Comp.AudioStream = Audio.Stop(ent.Comp.AudioStream);
-            PlayTrack(ent); // ADT-Tweak
-        }
+        TryPlay(ent.AsNullable());
     }
-
-    // ADT-Tweak start
-    private void PlayTrack(Entity<JukeboxComponent> ent)
-    {
-        if (string.IsNullOrEmpty(ent.Comp.SelectedSongId) ||
-            !_protoManager.Resolve(ent.Comp.SelectedSongId, out var jukeboxProto))
-        {
-            return;
-        }
-
-        if (!IsSongAvailable(ent, ent.Comp.SelectedSongId.Value))
-        {
-            ent.Comp.SelectedSongId = null;
-            Dirty(ent, ent.Comp);
-            return;
-        }
-
-        var audioParams = AudioParams.Default
-            .WithMaxDistance(10f)
-            .WithVolume(MapToRange(ent.Comp.Volume, ent.Comp.MinSlider, ent.Comp.MaxSlider, ent.Comp.MinVolume, ent.Comp.MaxVolume))
-            .WithPlayOffset(ent.Comp.CurrentPlaybackOffset);
-
-        ent.Comp.AudioStream = Audio.PlayPvs(jukeboxProto.Path, ent.Owner, audioParams)?.Entity;
-
-        ent.Comp.PlaybackStartTime = _gameTiming.CurTime;
-        ent.Comp.CurrentPlaybackOffset = 0f;
-
-        if (TryComp<AudioComponent>(ent.Comp.AudioStream, out var audioComp))
-            ent.Comp.TrackLengthCache = Audio.GetAudioLength(audioComp.FileName).TotalSeconds;
-
-        Dirty(ent);
-    }
-
-    protected override void StopJukebox(Entity<JukeboxComponent> ent)
-    {
-        Stop(ent.AsNullable());
-    }
-    // ADT-Tweak end
 
     private void OnJukeboxPause(Entity<JukeboxComponent> ent, ref JukeboxPauseMessage args)
     {
-        // ADT-Tweak start: Validate AudioStream before using
-        if (ent.Comp.AudioStream.HasValue && TerminatingOrDeleted(ent.Comp.AudioStream.Value))
-        {
-            ent.Comp.AudioStream = null;
-            Dirty(ent);
-            return;
-        }
-
-        if (!ent.Comp.AudioStream.HasValue)
-            return;
-        // ADT-Tweak end
-
-        Audio.SetState(ent.Comp.AudioStream, AudioState.Paused);
-
-        // ADT-Tweak start
-        if (ent.Comp.PlaybackStartTime.HasValue)
-        {
-            var elapsed = (float)(_gameTiming.CurTime - ent.Comp.PlaybackStartTime.Value).TotalSeconds;
-            ent.Comp.CurrentPlaybackOffset += elapsed;
-            ent.Comp.PlaybackStartTime = null;
-            Dirty(ent);
-        }
-        // ADT-Tweak end
+        Pause(ent.AsNullable());
     }
 
     private void OnJukeboxSetTime(Entity<JukeboxComponent> ent, ref JukeboxSetTimeMessage args)
     {
         if (TryComp(args.Actor, out ActorComponent? actorComp))
         {
-            // ADT-Tweak start: Validate AudioStream before using
-            if (ent.Comp.AudioStream.HasValue && TerminatingOrDeleted(ent.Comp.AudioStream.Value))
-            {
-                ent.Comp.AudioStream = null;
-                Dirty(ent);
-                return;
-            }
-
-            if (!ent.Comp.AudioStream.HasValue)
-                return;
-            // ADT-Tweak end
-
             var offset = actorComp.PlayerSession.Channel.Ping * 1.5f / 1000f;
-            // ADT-Tweak start
-            var newPosition = args.SongTime + offset;
-            Audio.SetPlaybackPosition(ent.Comp.AudioStream, newPosition);
-
-            ent.Comp.CurrentPlaybackOffset = newPosition;
-            ent.Comp.PlaybackStartTime = _gameTiming.CurTime;
-            Dirty(ent);
-            // ADT-Tweak end
+            SetTime(ent.AsNullable(), args.SongTime + offset);
         }
     }
 
-    // ADT-Tweak start
-    private void OnJukeboxSetVolume(EntityUid uid, JukeboxComponent component, JukeboxSetVolumeMessage args)
+    private void OnJukeboxSetVolume(Entity<JukeboxComponent> ent, ref JukeboxSetVolumeMessage args)
     {
-        if (component.AudioStream.HasValue && TerminatingOrDeleted(component.AudioStream.Value))
+        if (!float.IsFinite(args.Volume))
+            return;
+
+        var comp = ent.Comp;
+        var volume = Math.Clamp(args.Volume, comp.MinSlider, comp.MaxSlider);
+        if (MathHelper.CloseTo(comp.Volume, volume))
+            return;
+
+        comp.Volume = volume;
+        var fraction = (volume - comp.MinSlider) / (comp.MaxSlider - comp.MinSlider);
+        var level = (JukeboxVolumeLevel) Math.Clamp((int) (fraction * 5), 0, 4);
+        _appearanceSystem.SetData(ent, JukeboxVisuals.VolumeLevel, level);
+        Audio.SetVolume(comp.AudioStream, ToAudioVolume(comp));
+        Dirty(ent);
+    }
+
+    private void OnJukeboxToggleLoop(Entity<JukeboxComponent> ent, ref JukeboxToggleLoopMessage args)
+    {
+        var comp = ent.Comp;
+        comp.LoopEnabled = !comp.LoopEnabled;
+
+        // Recreate the stream so the audio system owns loop position and timed despawn.
+        if (TryComp<AudioComponent>(comp.AudioStream, out var audio) &&
+            audio.State is AudioState.Playing or AudioState.Paused)
         {
-            component.AudioStream = null;
-            Dirty(uid, component);
+            var length = (float) Audio.GetAudioLength(audio.FileName).TotalSeconds;
+            var position = (float) ((audio.PauseTime ?? _timing.CurTime) - audio.AudioStart).TotalSeconds;
+            if (audio.Params.Loop && length > 0)
+                position %= length;
+
+            var paused = audio.State == AudioState.Paused;
+            comp.AudioStream = Audio.Stop(comp.AudioStream);
+            if (TryPlay(ent.AsNullable()))
+            {
+                SetTime(ent.AsNullable(), position);
+                if (paused)
+                    Pause(ent.AsNullable());
+            }
         }
 
-        var volumeLevel = GetVolumeLevel(args.Volume, component.MinSlider, component.MaxSlider);
-        if (component.CurrentVolumeLevel != volumeLevel)
-        {
-            component.CurrentVolumeLevel = volumeLevel;
-            _appearanceSystem.SetData(uid, JukeboxVisuals.VolumeLevel, volumeLevel);
-        }
-
-        SetJukeboxVolume(uid, component, args.Volume);
-
-        if (!component.AudioStream.HasValue || TerminatingOrDeleted(component.AudioStream.Value))
-            return;
-
-        if (!TryComp<AudioComponent>(component.AudioStream, out var audioComponent))
-            return;
-
-        Audio.SetVolume(component.AudioStream, MapToRange(args.Volume, component.MinSlider, component.MaxSlider, component.MinVolume, component.MaxVolume));
+        Dirty(ent);
     }
 
-    private void OnJukeboxToggleLoop(EntityUid uid, JukeboxComponent component, JukeboxToggleLoopMessage args)
+    private void OnJukeboxEject(Entity<JukeboxComponent> ent, ref JukeboxEjectMessage args)
     {
-        ToggleLoop(uid, component);
+        if (RequiresDisk(ent) && ItemSlots.TryGetSlot(ent.Owner, DiskSlotId, out var slot))
+            ItemSlots.TryEjectToHands(ent.Owner, slot, args.Actor);
     }
-    // ADT-Tweak end
 
-    /// ADT-Tweak start
-    private void OnJukeboxEject(EntityUid uid, JukeboxComponent component, JukeboxEjectMessage args)
+    protected override void OnDiskChanged(Entity<JukeboxComponent> ent)
     {
-        if (!HasComp<ActorComponent>(args.Actor))
+        if (TerminatingOrDeleted(ent))
             return;
 
-        if (!TryComp<ItemSlotsComponent>(uid, out var itemSlots))
-            return;
-
-        if (!_itemSlots.TryGetSlot(uid, DiskSlotId, out var slot))
-            return;
-
-        _itemSlots.TryEjectToHands(uid, slot, args.Actor);
-        Dirty(uid, component);
-
+        ent.Comp.SelectedSongId = null;
+        _appearanceSystem.SetData(ent, JukeboxVisuals.HasDisk, GetInsertedDisk(ent) != null);
+        Stop(ent.AsNullable());
     }
-    /// ADT-Tweak end
 
     private void OnPowerChanged(Entity<JukeboxComponent> entity, ref PowerChangedEvent args)
     {
@@ -222,30 +134,12 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
 
     private void OnJukeboxStop(Entity<JukeboxComponent> entity, ref JukeboxStopMessage args)
     {
-        // ADT-Tweak start: Validate AudioStream before using
-        if (entity.Comp.AudioStream.HasValue && !TerminatingOrDeleted(entity.Comp.AudioStream.Value))
-        {
-            entity.Comp.AudioStream = Audio.Stop(entity.Comp.AudioStream);
-        }
-        // ADT-Tweak end
-
-        // ADT-Tweak start
-        entity.Comp.CurrentPlaybackOffset = 0f;
-        entity.Comp.PlaybackStartTime = null;
-        // ADT-Tweak end
-        Dirty(entity);
+        Stop(entity.AsNullable());
     }
 
     private void OnJukeboxSelected(EntityUid uid, JukeboxComponent component, JukeboxSelectedMessage args)
     {
-        var ent = (uid, component);
-
-        // ADT-Tweak start
-        if (!IsSongAvailable(ent, args.SongId))
-            return;
-        // ADT-Tweak end
-
-        SetSelectedTrack(ent, args.SongId);
+        SetSelectedTrack((uid, component), args.SongId);
     }
 
     public override void Update(float frameTime)
@@ -255,15 +149,6 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         var query = EntityQueryEnumerator<JukeboxComponent>();
         while (query.MoveNext(out var uid, out var comp))
         {
-            // ADT-Tweak start: Clean up invalid AudioStream references to prevent PVS errors
-            if (comp.AudioStream.HasValue && TerminatingOrDeleted(comp.AudioStream.Value))
-            {
-                comp.AudioStream = null;
-                Dirty(uid, comp);
-                continue;
-            }
-            // ADT-Tweak end
-
             if (comp.Selecting)
             {
                 comp.SelectAccumulator += frameTime;
@@ -275,53 +160,8 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
                     TryUpdateVisualState((uid, comp));
                 }
             }
-
-            // ADT-Tweak start
-            if (!comp.PlaybackStartTime.HasValue || !comp.SelectedSongId.HasValue || !Exists(comp.AudioStream))
-                continue;
-
-            var elapsed = (float)(_gameTiming.CurTime - comp.PlaybackStartTime.Value).TotalSeconds;
-            var currentPosition = comp.CurrentPlaybackOffset + elapsed;
-
-            var audioLength = comp.TrackLengthCache;
-            if (audioLength <= 0f)
-                continue;
-
-            if (currentPosition < audioLength)
-                continue;
-
-            if (comp.LoopEnabled)
-            {
-                comp.CurrentPlaybackOffset = 0f;
-                comp.PlaybackStartTime = _gameTiming.CurTime;
-                Audio.SetPlaybackPosition(comp.AudioStream, 0f);
-                Audio.SetState(comp.AudioStream, AudioState.Playing);
-            }
-            else
-            {
-                comp.AudioStream = Audio.Stop(comp.AudioStream);
-                comp.CurrentPlaybackOffset = 0f;
-                comp.PlaybackStartTime = null;
-            }
-
-            Dirty(uid, comp);
-            // ADT-Tweak  end
         }
     }
-
-    // ADT-Tweak start
-    private void SetJukeboxVolume(EntityUid uid, JukeboxComponent component, float volume)
-    {
-        component.Volume = volume;
-        Dirty(uid, component);
-    }
-
-    private void ToggleLoop(EntityUid uid, JukeboxComponent component)
-    {
-        component.LoopEnabled = !component.LoopEnabled;
-        Dirty(uid, component);
-    }
-    // ADT-Tweak end
 
     private void OnComponentShutdown(Entity<JukeboxComponent> ent, ref ComponentShutdown args)
     {
@@ -356,7 +196,7 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         if (!Resolve(ent, ref ent.Comp))
             return;
 
-        if (!Audio.IsPlaying(ent.Comp.AudioStream))
+        if (IsSongAvailable(ent, track) && !Audio.IsPlaying(ent.Comp.AudioStream))
         {
             ent.Comp.SelectedSongId = track;
             DirectSetVisualState(ent, JukeboxVisualState.Select);
@@ -375,22 +215,28 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         if (!Resolve(ent, ref ent.Comp))
             return false;
 
-        if (Exists(ent.Comp.AudioStream))
+        if (ent.Comp.SelectedSongId is not {} track || !IsSongAvailable(ent, track))
+            return false;
+
+        if (Exists(ent.Comp.AudioStream) && !TerminatingOrDeleted(ent.Comp.AudioStream.Value))
         {
             Audio.SetState(ent.Comp.AudioStream, AudioState.Playing);
         }
         else
         {
-            if (string.IsNullOrEmpty(ent.Comp.SelectedSongId) ||
-                !_protoManager.Resolve(ent.Comp.SelectedSongId, out var jukeboxProto))
+            if (!ProtoMan.TryIndex(track, out var jukeboxProto))
             {
                 return false;
             }
 
-            ent.Comp.AudioStream = Audio.PlayPvs(jukeboxProto.Path, ent, AudioParams.Default.WithMaxDistance(10f))?.Entity;
+            var parameters = AudioParams.Default
+                .WithMaxDistance(10f)
+                .WithVolume(ToAudioVolume(ent.Comp))
+                .WithLoop(ent.Comp.LoopEnabled);
+            ent.Comp.AudioStream = Audio.PlayPvs(jukeboxProto.Path, ent, parameters)?.Entity;
             Dirty(ent);
         }
-        return true;
+        return ent.Comp.AudioStream != null;
     }
 
     /// <summary>
@@ -401,7 +247,8 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         if (!Resolve(entity, ref entity.Comp, logMissing: false))
             return;
 
-        Audio.SetState(entity.Comp.AudioStream, AudioState.Stopped);
+        entity.Comp.AudioStream = Audio.Stop(entity.Comp.AudioStream);
+        Dirty(entity);
     }
 
     /// <summary>
@@ -426,6 +273,10 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
         if (!Resolve(entity, ref entity.Comp))
             return;
 
-        Audio.SetPlaybackPosition(entity.Comp.AudioStream, songTime);
+        if (!float.IsFinite(songTime) || !TryComp<AudioComponent>(entity.Comp.AudioStream, out var audio))
+            return;
+
+        var length = (float) Audio.GetAudioLength(audio.FileName).TotalSeconds;
+        Audio.SetPlaybackPosition(entity.Comp.AudioStream, Math.Clamp(songTime, 0, Math.Max(0, length - 0.01f)));
     }
 }
