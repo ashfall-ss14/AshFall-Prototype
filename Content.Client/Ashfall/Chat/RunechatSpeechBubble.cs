@@ -62,6 +62,26 @@ public sealed partial class RunechatSpeechBubble : SpeechBubble
         SetHeight = ContentSize.Y;
     }
 
+    protected override Vector2 SnapScreenPosition(Vector2 position) => SnapToPhysicalPixels(position, UIScale);
+
+    internal static Vector2 SnapToPhysicalPixels(Vector2 position, float scale)
+    {
+        var pixels = (position * scale).Rounded();
+        return new Vector2(ToLayoutUnits(pixels.X, scale), ToLayoutUnits(pixels.Y, scale));
+    }
+
+    private static float ToLayoutUnits(float pixel, float scale)
+    {
+        var absolutePixel = MathF.Abs(pixel);
+        var position = absolutePixel / scale;
+
+        // Control.PixelPosition truncates after scaling back to pixels.
+        if (position * scale < absolutePixel)
+            position = MathF.BitIncrement(position);
+
+        return MathF.CopySign(position, pixel);
+    }
+
     protected override Control BuildBubble(ChatMessage message, string speechStyleClass, Color? fontColor = null)
     {
         var runs = GetRuns(message, speechStyleClass);

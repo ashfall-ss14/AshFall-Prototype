@@ -194,3 +194,12 @@ imports:
       - Resources/Textures/Ashfall/Objects/Specific/Hydroponics/spaceshroom.rsi
     role: Cultivate spaceshrooms from spores extracted from wild mushrooms
     adaptations: Use plant entity prototypes and keep the existing produce solution for plants with no reagent recipe.
+  - name: Goob Station
+    repository: https://github.com/Goob-Station/Goob-Station
+    revision: e539d4a5b2995ebc9c373769c4ae4754203efc75
+    license: AGPL-3.0-or-later
+    paths:
+      - Content.Client/Ashfall/Chat/RunechatSpeechBubble.cs
+      - Content.Client/Chat/UI/SpeechBubble.cs
+    role: Align RuneChat to physical screen pixels at fractional UI scales
+    adaptations: Snap the final position before layout and preserve Ashfall's existing animation and text styles.

@@ -134,6 +134,8 @@ namespace Content.Client.Chat.UI
             return Vector2.Zero;
         }
 
+        protected virtual Vector2 SnapScreenPosition(Vector2 position) => (position * 2).Rounded() / 2;
+
         protected virtual float GetSenderVisibilityAlpha()
         {
             var alpha = 1f;
@@ -211,8 +213,7 @@ namespace Content.Client.Chat.UI
 
             var lowerCenter = _eyeManager.WorldToScreen(worldPos) / UIScale + GetScreenPositionOffset(_senderEntity, xform);
             var screenPos = lowerCenter - new Vector2(ContentSize.X / 2, ContentSize.Y + VerticalOffsetAchieved);
-            // Round to nearest 0.5
-            screenPos = (screenPos * 2).Rounded() / 2;
+            screenPos = SnapScreenPosition(screenPos);
             LayoutContainer.SetPosition(this, screenPos);
 
             if (!RectClipContent)
