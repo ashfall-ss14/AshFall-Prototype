@@ -18,7 +18,7 @@ public sealed partial class AshfallLifepathOptionPrototype : IPrototype
     public string ID { get; private set; } = default!;
 
     /// <summary>
-    ///     Which step this option belongs to (1 = Origin, 2 = Career Vector, 3 = Inner Flaw, 4 = Luggage).
+    ///     Which step this option belongs to (1 = Age, 2 = Origin, 3 = Craft, 4 = Character, 5 = Motivation).
     /// </summary>
     [DataField(required: true)]
     public int Step { get; private set; }
@@ -53,7 +53,7 @@ public sealed partial class AshfallLifepathOptionPrototype : IPrototype
     [DataField]
     public List<string> MatchingTags { get; private set; } = new();
 
-    // --- Step 1: Biological Origin & Species ---
+    // --- Step 2: Biological Origin & Species ---
 
     [DataField]
     public ProtoId<SpeciesPrototype>? Species { get; private set; }
@@ -61,18 +61,18 @@ public sealed partial class AshfallLifepathOptionPrototype : IPrototype
     [DataField]
     public ProtoId<AshfallCulturePrototype>? Culture { get; private set; }
 
-    // --- Step 2: Youth & Career Vector ---
+    // --- Step 3: Youth & Career Vector ---
 
     [DataField]
     public string? Domain { get; private set; }
 
     /// <summary>
-    ///     Base uniform job used to clothe the preview dummy at Step 2.
+    ///     Base uniform job used to clothe the preview dummy at Step 3.
     /// </summary>
     [DataField]
     public ProtoId<JobPrototype>? PreviewJob { get; private set; }
 
-    // --- Step 3: Inner Flaw & Psychotype ---
+    // --- Step 4: Inner Flaw & Psychotype ---
 
     [DataField]
     public ProtoId<AshfallPsychotypePrototype>? Psychotype { get; private set; }
@@ -80,7 +80,7 @@ public sealed partial class AshfallLifepathOptionPrototype : IPrototype
     [DataField]
     public LocId? StressWeaknessLoc { get; private set; }
 
-    // --- Step 4: Personal Luggage & Hook ---
+    // --- Step 5: Motivation & Hook ---
 
     [DataField]
     public ProtoId<AshfallCharacterLoreFragmentPrototype>? HookFragment { get; private set; }
@@ -141,7 +141,7 @@ public sealed partial class AshfallLifepathTextVariant
 }
 
 /// <summary>
-///     Encapsulates player's choices across all 4 steps of the Guided Lifepath.
+///     Choices from the five steps of the Guided Lifepath questionnaire.
 /// </summary>
 [Serializable, NetSerializable]
 public sealed class AshfallLifepathChoices
@@ -154,7 +154,7 @@ public sealed class AshfallLifepathChoices
     public ProtoId<AshfallLifepathOptionPrototype> Step4Luggage { get; set; } = default!;
 
     /// <summary>
-    ///     Chosen profession from the filtered list of same-domain jobs.
+    ///     Preferred profession from the craft domain, or unset for automatic assignment.
     /// </summary>
     public ProtoId<JobPrototype> SelectedJob { get; set; } = default!;
 

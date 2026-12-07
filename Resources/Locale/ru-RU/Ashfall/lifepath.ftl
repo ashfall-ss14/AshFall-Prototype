@@ -295,7 +295,9 @@ ashfall-lifepath-reroll-name = Другое имя
 # Поля экрана кандидата
 ashfall-lifepath-field-name = Имя:
 ashfall-lifepath-field-experience = Опыт:
-ashfall-lifepath-field-job = Должность:
+ashfall-lifepath-field-job = Желаемая должность:
+ashfall-lifepath-job-automatic = Автоматически
+ashfall-lifepath-job-hint = Если квалификация не подойдёт, кандидат получит другую доступную должность.
 ashfall-lifepath-field-age = Возраст:
 
 # Разделы досье

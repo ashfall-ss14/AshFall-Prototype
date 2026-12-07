@@ -70,7 +70,7 @@
                             <BoxContainer Orientation="Vertical" SeparationOverride="12" HorizontalExpand="True">
                                 <BoxContainer Orientation="Horizontal" SeparationOverride="12" HorizontalExpand="True">
                                     <Label Text="{Loc 'ashfall-lifepath-field-job'}" StyleClasses="AshfallDossierLabel" VAlign="Center" MinWidth="110" />
-                                    <OptionButton Name="JobOption" HorizontalExpand="True" />
+                                    <OptionButton Name="JobOption" HorizontalExpand="True" ToolTip="{Loc 'ashfall-lifepath-job-hint'}" />
                                 </BoxContainer>
                             </BoxContainer>
 

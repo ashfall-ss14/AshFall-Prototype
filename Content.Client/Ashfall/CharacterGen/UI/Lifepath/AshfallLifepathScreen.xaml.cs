@@ -49,7 +49,6 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
 
     private readonly AshfallCharacterGenSystem _genSystem;
     private readonly AshfallCharacterGenerator _characterGenerator;
-    private readonly AshfallPersonGenerator _personGenerator;
 
     private Button BackButton => this.FindControl<Button>("BackButton");
     private BoxContainer ProgressRail => this.FindControl<BoxContainer>("ProgressRail");
@@ -114,7 +113,6 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
         var marking = IoCManager.Resolve<Content.Shared.Humanoid.Markings.MarkingManager>();
 
         _characterGenerator = new AshfallCharacterGenerator(_prototypes, marking, naming);
-        _personGenerator = new AshfallPersonGenerator(_prototypes, _characterGenerator);
 
         BackButton.OnPressed += _ => BackToLobby?.Invoke();
         JobOption.OnItemSelected += OnJobSelected;
@@ -270,7 +268,7 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
         var allStepOptions = _prototypes.EnumeratePrototypes<AshfallLifepathOptionPrototype>()
             .Where(o => o.Step == step)
             .ToList();
-        var options = PickOptions(allStepOptions, 4, step);
+        var options = PickOptions(allStepOptions, 4);
 
         for (var i = 0; i < options.Count; i++)
         {
@@ -349,8 +347,7 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
 
     private List<AshfallLifepathOptionPrototype> PickOptions(
         List<AshfallLifepathOptionPrototype> candidates,
-        int count,
-        int step)
+        int count)
     {
         var contextTags = new HashSet<string>();
         if (_ageOption != null) contextTags.UnionWith(_ageOption.Tags);
@@ -362,7 +359,7 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
         var remaining = new List<AshfallLifepathOptionPrototype>(candidates);
         while (selected.Count < count && remaining.Count > 0)
         {
-            var weights = remaining.Select(option => GetOptionWeight(option, step, contextTags)).ToArray();
+            var weights = remaining.Select(option => GetOptionWeight(option, contextTags)).ToArray();
             var totalWeight = weights.Sum();
             if (totalWeight <= 0f)
             {
@@ -388,14 +385,10 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
         return selected;
     }
 
-    private float GetOptionWeight(AshfallLifepathOptionPrototype option, int step, HashSet<string> contextTags)
+    private float GetOptionWeight(AshfallLifepathOptionPrototype option, HashSet<string> contextTags)
     {
         var weight = 1f;
-        var hasContextMatch = option.MatchingTags.Any(contextTags.Contains);
-        if (step == 3 && _step2Option?.Domain is { } domain && option.Domain == domain)
-            hasContextMatch = true;
-
-        if (hasContextMatch)
+        if (option.MatchingTags.Any(contextTags.Contains))
             weight *= 3f;
 
         if (_currentCulture == null)
@@ -653,37 +646,23 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
             DossierSections.AddChild(motRow);
         }
 
-        // Populate jobs strictly from the chosen domain
-        _prototypes.TryIndex(_choices.Step2Vector, out var step2Opt);
-        var domain = step2Opt?.Domain ?? "Engineering";
-
+        var domain = _step2Option?.Domain ?? "Engineering";
         _departmentJobs.Clear();
         JobOption.Clear();
+        JobOption.AddItem(Loc.GetString("ashfall-lifepath-job-automatic"), 0);
 
-        var matchingJobs = GetJobsForDomain(domain);
-        if (matchingJobs.Count == 0 && step2Opt?.PreviewJob is { } prevJob && _prototypes.TryIndex(prevJob, out JobPrototype? pj))
+        var preferredOption = 0;
+        foreach (var job in GetJobsForDomain(domain))
         {
-            matchingJobs.Add(pj);
-        }
-
-        for (var i = 0; i < matchingJobs.Count; i++)
-        {
-            var job = matchingJobs[i];
             _departmentJobs.Add(job.ID);
-            JobOption.AddItem(Loc.GetString(job.Name), i);
+            var optionId = _departmentJobs.Count;
+            JobOption.AddItem(job.LocalizedName, optionId);
+
+            if (_step2Option?.PreviewJob is { } previewJob && previewJob.Id == job.ID)
+                preferredOption = optionId;
         }
 
-        if (_departmentJobs.Count > 0)
-        {
-            JobOption.SelectId(0);
-            _choices.SelectedJob = _departmentJobs[0];
-            if (_currentProfile != null && _prototypes.TryIndex(_choices.SelectedJob, out JobPrototype? jobProto))
-            {
-                PreviewSprite.LoadPreview(_currentProfile, jobProto, showClothes: true);
-            }
-        }
-
-        RefreshDossierIdentity();
+        SelectPreferredJob(preferredOption);
     }
 
     private Control CreateSummaryRow(string headerKey, string mainText, string? subBadge, string? quote)
@@ -754,74 +733,39 @@ public sealed partial class AshfallLifepathScreen : PanelContainer
         CharacterJobTag.FontColorOverride = GetDomainColor();
     }
 
-    private Color GetDomainColor()
-    {
-        if (!_prototypes.TryIndex(_choices.Step2Vector, out var step2Opt))
-            return Color.FromHex("#C88A3E");
+    private Color GetDomainColor() => _step2Option?.IndicatorColor ?? Color.FromHex("#C88A3E");
 
-        return step2Opt.Domain switch
+    private IEnumerable<JobPrototype> GetJobsForDomain(string domain)
+    {
+        foreach (var career in _prototypes.EnumeratePrototypes<AshfallJobCareerPrototype>()
+                     .Where(career => career.Domain == domain && !career.RequiresLeadershipHistory && !career.FallbackOnly)
+                     .OrderBy(career => career.ID, StringComparer.Ordinal))
         {
-            "Engineering" => Color.FromHex("#D48944"),
-            "Medical" => Color.FromHex("#4892B0"),
-            "Security" => Color.FromHex("#A8564E"),
-            "Service" => Color.FromHex("#4E9B65"),
-            _ => Color.FromHex("#C88A3E"),
-        };
+            if (_prototypes.TryIndex<JobPrototype>(career.ID, out var job) && job.SetPreference)
+                yield return job;
+        }
     }
 
-    private List<JobPrototype> GetJobsForDomain(string domain)
+    private void OnJobSelected(OptionButton.ItemSelectedEventArgs args) => SelectPreferredJob(args.Id);
+
+    private void SelectPreferredJob(int optionId)
     {
-        var result = new List<JobPrototype>();
-        if (_prototypes.TryIndex<DepartmentPrototype>(domain, out var dept))
+        if (optionId < 0 || optionId > _departmentJobs.Count)
+            return;
+
+        JobOption.SelectId(optionId);
+        _choices.SelectedJob = optionId == 0 ? default : _departmentJobs[optionId - 1];
+
+        var previewJob = optionId == 0 ? _step2Option?.PreviewJob : _choices.SelectedJob;
+        if (_currentProfile != null)
         {
-            foreach (var roleId in dept.Roles)
-            {
-                if (_prototypes.TryIndex(roleId, out var job) && job.SetPreference)
-                {
-                    if (!roleId.Id.StartsWith("Chief") && !roleId.Id.StartsWith("Head") &&
-                        roleId.Id != "Captain" && roleId.Id != "Quartermaster" && roleId.Id != "ResearchDirector")
-                    {
-                        result.Add(job);
-                    }
-                }
-            }
+            var job = previewJob is { } jobId && _prototypes.TryIndex(jobId, out JobPrototype? jobProto)
+                ? jobProto
+                : null;
+            PreviewSprite.LoadPreview(_currentProfile, job, showClothes: job != null);
         }
 
-        if (result.Count == 0)
-        {
-            result = _prototypes.EnumeratePrototypes<JobPrototype>()
-                .Where(j => j.SetPreference && IsJobInDomain(j, domain))
-                .ToList();
-        }
-
-        return result;
-    }
-
-    private static bool IsJobInDomain(JobPrototype job, string domain)
-    {
-        var id = job.ID.ToLowerInvariant();
-        return domain switch
-        {
-            "Engineering" => id.Contains("engineer") || id.Contains("atmos") || id.Contains("mechanic") || id.Contains("technical"),
-            "Medical" => id.Contains("medic") || id.Contains("doctor") || id.Contains("chemist") || id.Contains("paramedic") || id.Contains("virolog"),
-            "Security" => id.Contains("security") || id.Contains("officer") || id.Contains("detective") || id.Contains("warden") || id.Contains("cadet"),
-            "Service" => id.Contains("janitor") || id.Contains("bartender") || id.Contains("chef") || id.Contains("cook") || id.Contains("botanist") || id.Contains("clown") || id.Contains("mime") || id.Contains("passenger"),
-            _ => true,
-        };
-    }
-
-    private void OnJobSelected(OptionButton.ItemSelectedEventArgs args)
-    {
-        JobOption.SelectId(args.Id);
-        if (args.Id >= 0 && args.Id < _departmentJobs.Count)
-        {
-            _choices.SelectedJob = _departmentJobs[args.Id];
-            if (_currentProfile != null && _prototypes.TryIndex(_choices.SelectedJob, out JobPrototype? jobProto))
-            {
-                PreviewSprite.LoadPreview(_currentProfile, jobProto, showClothes: true);
-            }
-            RefreshDossierIdentity();
-        }
+        RefreshDossierIdentity();
     }
 
     private void ConfirmCandidate()

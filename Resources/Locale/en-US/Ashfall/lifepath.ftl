@@ -296,7 +296,9 @@ ashfall-lifepath-reroll-name = Reroll Name
 # Candidate Screen Fields
 ashfall-lifepath-field-name = Name:
 ashfall-lifepath-field-experience = Experience:
-ashfall-lifepath-field-job = Assignment:
+ashfall-lifepath-field-job = Preferred assignment:
+ashfall-lifepath-job-automatic = Automatic
+ashfall-lifepath-job-hint = If you do not qualify for this assignment, you will be offered an eligible one.
 ashfall-lifepath-field-age = Age:
 
 # Dossier Sections

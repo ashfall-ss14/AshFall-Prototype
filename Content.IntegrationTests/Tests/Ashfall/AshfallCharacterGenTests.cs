@@ -59,6 +59,25 @@ public sealed class AshfallCharacterGenTests : GameTest
 
     [Test]
     [RunOnSide(Side.Server)]
+    public void LifepathCraftPreviewsMatchCareerDomains()
+    {
+        var trainingDomains = _protoMan.EnumeratePrototypes<AshfallEducationPrototype>()
+            .Select(program => program.Domain)
+            .ToHashSet();
+
+        foreach (var craft in _protoMan.EnumeratePrototypes<AshfallLifepathOptionPrototype>().Where(option => option.Step == 3))
+        {
+            Assert.That(trainingDomains, Does.Contain(craft.Domain), craft.ID);
+            if (craft.PreviewJob is not { } previewJob)
+                continue;
+
+            var career = _protoMan.Index<AshfallJobCareerPrototype>(previewJob.Id);
+            Assert.That(career.Domain, Is.EqualTo(craft.Domain), craft.ID);
+        }
+    }
+
+    [Test]
+    [RunOnSide(Side.Server)]
     public void FuzzHumanCharacterGenerationTest()
     {
         Assert.That(_protoMan.TryIndex(HumanConstraints, out var constraints), Is.True);

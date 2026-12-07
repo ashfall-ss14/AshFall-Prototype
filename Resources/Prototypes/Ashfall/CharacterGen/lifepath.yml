@@ -355,7 +355,7 @@
   title: ashfall-lifepath-step2-salvage-title
   description: ashfall-lifepath-step2-salvage-desc
   indicatorColor: "#946A38"
-  domain: Engineering
+  domain: Logistics
   previewJob: SalvageSpecialist
   tags: [craft-engineering, craft-salvage]
   matchingTags: [origin-mining, origin-ship, origin-frontier, origin-industrial]
@@ -460,7 +460,7 @@
   title: ashfall-lifepath-step2-botanist-title
   description: ashfall-lifepath-step2-botanist-desc
   indicatorColor: "#527D3B"
-  domain: Service
+  domain: Agriculture
   previewJob: Botanist
   tags: [craft-service, craft-agriculture]
   matchingTags: [origin-agricultural, origin-science, origin-frontier]
@@ -471,7 +471,7 @@
   title: ashfall-lifepath-step2-cargo-title
   description: ashfall-lifepath-step2-cargo-desc
   indicatorColor: "#7A6842"
-  domain: Service
+  domain: Logistics
   previewJob: CargoTechnician
   tags: [craft-service, craft-logistics]
   matchingTags: [origin-logistics, origin-ship, origin-station, origin-corporate]
