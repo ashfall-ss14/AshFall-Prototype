@@ -137,20 +137,14 @@ public sealed partial class JukeboxMenu : FancyWindow
 
     public void SetLoopButton(bool loopEnabled)
     {
+        LoopButton.Pressed = loopEnabled;
         if (_loopState == loopEnabled)
             return;
 
         _loopState = loopEnabled;
-
-        if (loopEnabled)
-        {
-            LoopButton.Text = Loc.GetString("jukebox-menu-buttonloop-enabled");
-            LoopButton.Pressed = true;
-            return;
-        }
-
-        LoopButton.Text = Loc.GetString("jukebox-menu-buttonloop");
-        LoopButton.Pressed = false;
+        LoopButton.Text = Loc.GetString(loopEnabled
+            ? "jukebox-menu-buttonloop-enabled"
+            : "jukebox-menu-buttonloop");
     }
 
     public void SetSelectedSong(string name, float length)

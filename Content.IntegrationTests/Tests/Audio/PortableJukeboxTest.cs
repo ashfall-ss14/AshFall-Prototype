@@ -3,6 +3,7 @@ using Content.Client.Audio.Jukebox;
 using Content.IntegrationTests.Fixtures;
 using Content.Shared.Audio.Jukebox;
 using Content.Shared.Containers.ItemSlots;
+using Robust.Client.UserInterface.Controls;
 using Robust.Shared.GameObjects;
 using ServerJukeboxSystem = Content.Server.Audio.Jukebox.JukeboxSystem;
 
@@ -70,6 +71,25 @@ public sealed class PortableJukeboxTest : GameTest
             menu.SetDisk(true, null);
             menu.SetVolumeSlider(0, 100, 50);
             menu.SetSelectedSong(string.Empty, 0);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task LoopButtonReconcilesUnchangedServerState(bool loopEnabled)
+    {
+        await Client.WaitAssertion(() =>
+        {
+            using var menu = new JukeboxMenu();
+            var loopButton = menu.FindControl<Button>("LoopButton");
+            menu.SetLoopButton(!loopEnabled);
+            Assert.That(loopButton.Pressed, Is.EqualTo(!loopEnabled));
+            menu.SetLoopButton(loopEnabled);
+            Assert.That(loopButton.Pressed, Is.EqualTo(loopEnabled));
+
+            loopButton.Pressed = !loopEnabled;
+            menu.SetLoopButton(loopEnabled);
+            Assert.That(loopButton.Pressed, Is.EqualTo(loopEnabled));
         });
     }
 }
