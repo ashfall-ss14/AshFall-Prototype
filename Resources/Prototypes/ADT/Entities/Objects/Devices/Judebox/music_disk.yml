@@ -1,0 +1,35 @@
+- type: entity
+  parent: BaseItem
+  id: ADTMusicDiskStandard
+  name: music disc
+  description: Four tracks for a portable music player.
+  components:
+  - type: Sprite
+    sprite: ADT/Objects/Misc/music_disk.rsi
+    layers:
+    - state: disk_base
+      color: "#1cf01c"
+    - state: disk_label_music
+  - type: Item
+    size: Tiny
+  - type: Damageable
+  - type: Appearance
+  - type: EmitSoundOnPickup
+    sound:
+      path: /Audio/ADT/Items/Handling/disk_pickup.ogg
+      params:
+        volume: -6
+  - type: EmitSoundOnDrop
+    sound:
+      path: /Audio/ADT/Items/Handling/disk_drop.ogg
+      params:
+        volume: -6
+  - type: EmitSoundOnLand
+    sound:
+      path: /Audio/ADT/Items/Handling/disk_drop.ogg
+      params:
+        volume: -6
+  - type: JukeboxDisk
+    tracksCollection: AshfallPortableStandard
+  - type: StaticPrice
+    price: 50

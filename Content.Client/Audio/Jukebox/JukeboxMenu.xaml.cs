@@ -5,7 +5,6 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.XAML;
 using Robust.Shared.Audio.Components;
-using Robust.Shared.Input;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 using FancyWindow = Content.Client.UserInterface.Controls.FancyWindow;
@@ -16,7 +15,7 @@ namespace Content.Client.Audio.Jukebox;
 public sealed partial class JukeboxMenu : FancyWindow
 {
     [Dependency] private IEntityManager _entManager = default!;
-    private AudioSystem _audioSystem;
+    private readonly AudioSystem _audioSystem;
 
     /// <summary>
     /// Are we currently 'playing' or paused for the play / pause button.
@@ -28,12 +27,21 @@ public sealed partial class JukeboxMenu : FancyWindow
     /// </summary>
     public event Action<bool>? OnPlayPressed;
     public event Action? OnStopPressed;
+    public event Action? OnLoopToggled;
     public event Action<ProtoId<JukeboxPrototype>>? OnSongSelected;
     public event Action<float>? SetTime;
+    public event Action<float>? SetVolume;
+    public event Action? OnEjectPressed;
 
     private EntityUid? _audio;
 
     private float _lockTimer;
+
+    private bool _loopState;
+
+    private int _lastSeconds = -1;
+    private float _selectedLength;
+    private float _lastVolume = -1f;
 
     public JukeboxMenu()
     {
@@ -60,24 +68,41 @@ public sealed partial class JukeboxMenu : FancyWindow
         {
             OnStopPressed?.Invoke();
         };
+
+        LoopButton.OnPressed += args =>
+        {
+            OnLoopToggled?.Invoke();
+        };
+        EjectButton.OnPressed += args =>
+        {
+            OnEjectPressed?.Invoke();
+        };
+
         PlaybackSlider.OnReleased += PlaybackSliderKeyUp;
+        VolumeSlider.OnReleased += VolumeSliderKeyUp;
+
+        VolumeSlider.MaxValue = 100f;
 
         SetPlayPauseButton(_audioSystem.IsPlaying(_audio), force: true);
     }
 
-    public JukeboxMenu(AudioSystem audioSystem)
-    {
-        _audioSystem = audioSystem;
-    }
-
     public void SetAudioStream(EntityUid? audio)
     {
+        if (_audio != audio)
+            _lastSeconds = -1;
+
         _audio = audio;
     }
 
     private void PlaybackSliderKeyUp(Slider args)
     {
         SetTime?.Invoke(PlaybackSlider.Value);
+        _lockTimer = 0.5f;
+    }
+
+    private void VolumeSliderKeyUp(Slider args)
+    {
+        SetVolume?.Invoke(VolumeSlider.Value);
         _lockTimer = 0.5f;
     }
 
@@ -110,11 +135,39 @@ public sealed partial class JukeboxMenu : FancyWindow
         PlayButton.Text = Loc.GetString("jukebox-menu-buttonplay");
     }
 
+    public void SetLoopButton(bool loopEnabled)
+    {
+        LoopButton.Pressed = loopEnabled;
+        if (_loopState == loopEnabled)
+            return;
+
+        _loopState = loopEnabled;
+        LoopButton.Text = Loc.GetString(loopEnabled
+            ? "jukebox-menu-buttonloop-enabled"
+            : "jukebox-menu-buttonloop");
+    }
+
     public void SetSelectedSong(string name, float length)
     {
         SetSelectedSongText(name);
+        _selectedLength = length;
         PlaybackSlider.MaxValue = length;
-        PlaybackSlider.SetValueWithoutEvent(0);
+        PlayButton.Disabled = length <= 0f;
+    }
+
+    public void SetVolumeSlider(float minimum, float maximum, float volume)
+    {
+        VolumeSlider.MaxValue = maximum;
+        VolumeSlider.MinValue = minimum;
+        if (!VolumeSlider.Grabbed)
+            VolumeSlider.SetValueWithoutEvent(volume);
+    }
+
+    public void SetDisk(bool requiresDisk, string? name)
+    {
+        DiskRow.Visible = requiresDisk;
+        DiskNameLabel.Text = name ?? Loc.GetString("jukebox-menu-no-disk");
+        EjectButton.Disabled = name == null;
     }
 
     protected override void FrameUpdate(FrameEventArgs args)
@@ -126,28 +179,28 @@ public sealed partial class JukeboxMenu : FancyWindow
             _lockTimer -= args.DeltaSeconds;
         }
 
-        PlaybackSlider.Disabled = _lockTimer > 0f;
+        PlaybackSlider.Disabled = _lockTimer > 0f || _audio == null;
+        VolumeSlider.Disabled = _lockTimer > 0f;
 
-        if (_entManager.TryGetComponent(_audio, out AudioComponent? audio))
+        _entManager.TryGetComponent(_audio, out AudioComponent? audio);
+        var position = audio?.PlaybackPosition ?? 0f;
+        var currentSeconds = (int) position;
+        var duration = TimeSpan.FromSeconds(_selectedLength);
+        if (currentSeconds != _lastSeconds || audio == null)
         {
-            DurationLabel.Text = $@"{TimeSpan.FromSeconds(audio.PlaybackPosition):mm\:ss} / {_audioSystem.GetAudioLength(audio.FileName):mm\:ss}";
-        }
-        else
-        {
-            DurationLabel.Text = $"00:00 / 00:00";
+            DurationLabel.Text = $@"{TimeSpan.FromSeconds(position):mm\:ss} / {duration:mm\:ss}";
+            _lastSeconds = currentSeconds;
         }
 
-        if (PlaybackSlider.Grabbed)
-            return;
+        StopButton.Disabled = audio == null;
+        if (Math.Abs(VolumeSlider.Value - _lastVolume) > 0.01f)
+        {
+            VolumeNumberLabel.Text = $"{VolumeSlider.Value:0.##} %";
+            _lastVolume = VolumeSlider.Value;
+        }
 
-        if (audio != null || _entManager.TryGetComponent(_audio, out audio))
-        {
-            PlaybackSlider.SetValueWithoutEvent(audio.PlaybackPosition);
-        }
-        else
-        {
-            PlaybackSlider.SetValueWithoutEvent(0f);
-        }
+        if (!PlaybackSlider.Grabbed && _lockTimer <= 0f)
+            PlaybackSlider.SetValueWithoutEvent(position);
 
         SetPlayPauseButton(_audioSystem.IsPlaying(_audio, audio));
     }

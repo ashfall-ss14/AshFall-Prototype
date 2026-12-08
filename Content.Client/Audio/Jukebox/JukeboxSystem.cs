@@ -1,3 +1,4 @@
+using Content.Shared.ADT.Audio.Jukebox;
 using Content.Shared.Audio.Jukebox;
 using Robust.Client.Animations;
 using Robust.Client.GameObjects;
@@ -31,7 +32,7 @@ public sealed partial class JukeboxSystem : SharedJukeboxSystem
 
     private void OnProtoReload(PrototypesReloadedEventArgs obj)
     {
-        if (!obj.WasModified<JukeboxPrototype>())
+        if (!obj.WasModified<JukeboxPrototype>() && !obj.WasModified<JukeboxListPrototype>())
             return;
 
         var query = AllEntityQuery<JukeboxComponent, UserInterfaceComponent>();
@@ -141,5 +142,13 @@ public sealed partial class JukeboxSystem : SharedJukeboxSystem
         _sprite.LayerSetVisible(sprite.AsNullable(), layer, true);
         _sprite.LayerSetAutoAnimated(sprite.AsNullable(), layer, true);
         _sprite.LayerSetRsiState(sprite.AsNullable(), layer, state);
+    }
+    protected override void OnDiskChanged(Entity<JukeboxComponent> ent)
+    {
+        if (!_uiSystem.TryGetOpenUi<JukeboxBoundUserInterface>(ent.Owner, JukeboxUiKey.Key, out var bui))
+            return;
+
+        bui.PopulateMusic();
+        bui.Reload();
     }
 }

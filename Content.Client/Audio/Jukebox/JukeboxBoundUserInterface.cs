@@ -41,6 +41,9 @@ public sealed partial class JukeboxBoundUserInterface : BoundUserInterface
             SendMessage(new JukeboxStopMessage());
         };
 
+        _menu.OnLoopToggled += () => SendMessage(new JukeboxToggleLoopMessage());
+        _menu.OnEjectPressed += () => SendMessage(new JukeboxEjectMessage());
+        _menu.SetVolume += volume => SendMessage(new JukeboxSetVolumeMessage(volume));
         _menu.OnSongSelected += SelectSong;
 
         _menu.SetTime += SetTime;
@@ -57,8 +60,14 @@ public sealed partial class JukeboxBoundUserInterface : BoundUserInterface
             return;
 
         _menu.SetAudioStream(jukebox.AudioStream);
+        _menu.SetVolumeSlider(jukebox.MinSlider, jukebox.MaxSlider, jukebox.Volume);
+        _menu.SetLoopButton(jukebox.LoopEnabled);
+        var system = EntMan.System<JukeboxSystem>();
+        var disk = system.GetInsertedDisk(Owner);
+        var name = EntMan.TryGetComponent<MetaDataComponent>(disk, out var metadata) ? metadata.EntityName : null;
+        _menu.SetDisk(system.RequiresDisk(Owner), name);
 
-        if (_protoManager.Resolve(jukebox.SelectedSongId, out var songProto))
+        if (jukebox.SelectedSongId is {} selected && _protoManager.TryIndex(selected, out var songProto))
         {
             var length = EntMan.System<AudioSystem>().GetAudioLength(songProto.Path.Path.ToString());
             _menu.SetSelectedSong(songProto.Name, (float) length.TotalSeconds);
@@ -71,7 +80,7 @@ public sealed partial class JukeboxBoundUserInterface : BoundUserInterface
 
     public void PopulateMusic()
     {
-        _menu?.Populate(_protoManager.EnumeratePrototypes<JukeboxPrototype>());
+        _menu?.Populate(EntMan.System<JukeboxSystem>().GetAvailableSongs(Owner));
     }
 
     public void SelectSong(ProtoId<JukeboxPrototype> songid)
@@ -98,4 +107,3 @@ public sealed partial class JukeboxBoundUserInterface : BoundUserInterface
         SendMessage(new JukeboxSetTimeMessage(sentTime));
     }
 }
-

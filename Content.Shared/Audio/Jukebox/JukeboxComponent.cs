@@ -37,6 +37,24 @@ public sealed partial class JukeboxComponent : Component
 
     [ViewVariables]
     public float SelectAccumulator;
+
+    [DataField, AutoNetworkedField]
+    public float Volume = 100f;
+
+    [DataField]
+    public float MinVolume = -30f;
+
+    [DataField]
+    public float MaxVolume = 0f;
+
+    [DataField]
+    public float MinSlider = 0f;
+
+    [DataField]
+    public float MaxSlider = 100f;
+
+    [DataField, AutoNetworkedField]
+    public bool LoopEnabled;
 }
 
 [Serializable, NetSerializable]
@@ -61,9 +79,33 @@ public sealed class JukeboxSetTimeMessage(float songTime) : BoundUserInterfaceMe
 }
 
 [Serializable, NetSerializable]
+public sealed class JukeboxSetVolumeMessage(float volume) : BoundUserInterfaceMessage
+{
+    public float Volume { get; } = volume;
+}
+
+[Serializable, NetSerializable]
+public sealed class JukeboxToggleLoopMessage : BoundUserInterfaceMessage;
+
+[Serializable, NetSerializable]
+public sealed class JukeboxEjectMessage : BoundUserInterfaceMessage;
+
+[Serializable, NetSerializable]
+public enum JukeboxVolumeLevel : byte
+{
+    Level0 = 0,
+    Level1 = 1,
+    Level2 = 2,
+    Level3 = 3,
+    Level4 = 4
+}
+
+[Serializable, NetSerializable]
 public enum JukeboxVisuals : byte
 {
-    VisualState
+    VisualState,
+    HasDisk,
+    VolumeLevel,
 }
 
 [Serializable, NetSerializable]

@@ -194,3 +194,19 @@ imports:
       - Resources/Textures/Ashfall/Objects/Specific/Hydroponics/spaceshroom.rsi
     role: Cultivate spaceshrooms from spores extracted from wild mushrooms
     adaptations: Use plant entity prototypes and keep the existing produce solution for plants with no reagent recipe.
+  - name: Adventure Time SS14
+    repository: https://github.com/AdventureTimeSS14/space_station_ADT
+    license: MIT for code; CC-BY-SA-3.0 for player and disc sprites
+    paths:
+      - Content.Shared/ADT/Judebox
+      - Content.Shared/Audio/Jukebox
+      - Content.Client/Audio/Jukebox
+      - Content.Server/Audio/Jukebox
+      - Resources/Prototypes/ADT/Catalog/Jukebox
+      - Resources/Prototypes/ADT/Entities/Objects/Devices/Judebox
+      - Resources/Textures/ADT/Objects/Devices/music_player.rsi
+      - Resources/Textures/ADT/Objects/Devices/music_player_syndicate.rsi
+      - Resources/Textures/ADT/Objects/Devices/music_player_vintage.rsi
+      - Resources/Textures/ADT/Objects/Misc/music_disk.rsi
+    role: Portable players and disc playback, brought in via Ashfall PR 12
+    adaptations: The disc component and catalog prototype in the original port match ADT revision d348fa580d4ea1dc0a3c815e8b5fcba84397b775.
