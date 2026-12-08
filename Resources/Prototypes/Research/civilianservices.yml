@@ -68,6 +68,8 @@
     - DawInstrumentMachineCircuitboard
     - MassMediaCircuitboard
     - JukeboxCircuitBoard
+    - ADTJukeBoxPlayerVintage
+    - ADTMusicDiskStandard
 
 - type: technology
   id: MeatManipulation

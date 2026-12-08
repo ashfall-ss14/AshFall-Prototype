@@ -5,7 +5,7 @@
   materials:
     Steel: 300
     Glass: 100
-    Copper: 100
+    Plastic: 100
 
 - type: latheRecipe
   id: ADTMusicDiskStandard
